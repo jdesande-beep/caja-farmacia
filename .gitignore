@@ -1,0 +1,17 @@
+# Datos personales: nunca al repositorio
+*.n43
+*.43
+extracto*.csv
+movimientos*.csv
+caja-farmacia-copia*.json
+copia*.json
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Node (solo se usa para los tests)
+node_modules/

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CajaFarmacia — tu caja, prevista</title>
+<meta name="description" content="Aplicación local para prever la caja de tu farmacia: extractos Norma 43 y CSV, próximos pagos y cobros, escenarios y simulador. Tus datos no salen de tu navegador.">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">€</div>
+    <div>
+      <h1>CajaFarmacia</h1>
+      <p>Qué es tuyo, qué viene y qué puedes hacer. Todo en tu navegador.</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <label class="btn btn-primary" for="file-input">Importar extracto</label>
+    <input type="file" id="file-input" accept=".n43,.txt,.dat,.43,.csv" hidden>
+    <button class="btn" id="btn-export" type="button">Exportar copia</button>
+    <label class="btn" for="backup-input">Importar copia</label>
+    <input type="file" id="backup-input" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<div id="example-banner" class="banner" hidden>
+  Estás viendo <strong>datos de ejemplo ficticios</strong> para probar la aplicación.
+  Importa tu extracto Norma 43 o CSV, o ajusta los pagos y cobros a tu farmacia.
+  <button class="btn btn-small" id="btn-clear-example" type="button">Empezar de cero</button>
+</div>
+<div id="notice" class="notice" role="status" hidden></div>
+
+<nav class="tabs" aria-label="Secciones">
+  <button class="tab active" data-tab="panel" type="button">Panel</button>
+  <button class="tab" data-tab="prevision" type="button">Previsión y escenarios</button>
+  <button class="tab" data-tab="simulador" type="button">Juega con tu caja</button>
+  <button class="tab" data-tab="pagos" type="button">Pagos y cobros</button>
+  <button class="tab" data-tab="movimientos" type="button">Movimientos</button>
+  <button class="tab" data-tab="ajustes" type="button">Ajustes</button>
+</nav>
+
+<main>
+  <!-- ============ PANEL ============ -->
+  <section id="tab-panel" class="tab-panel active">
+    <div class="kpi-grid">
+      <article class="kpi"><h2>Saldo de hoy</h2><p class="kpi-value" id="kpi-balance">—</p><p class="kpi-note" id="kpi-balance-note"></p></article>
+      <article class="kpi"><h2>De la farmacia</h2><p class="kpi-value" id="kpi-pharmacy">—</p><p class="kpi-note">Movimientos marcados como farmacia</p></article>
+      <article class="kpi"><h2>Tuyo (personal)</h2><p class="kpi-value" id="kpi-personal">—</p><p class="kpi-note">Movimientos marcados como personal</p></article>
+      <article class="kpi"><h2>Tu colchón</h2><p class="kpi-value" id="kpi-cushion">—</p><p class="kpi-note">Cubrir el próximo pago gordo de HEFAME</p></article>
+      <article class="kpi" id="kpi-min-card"><h2>Día más justo (90 días)</h2><p class="kpi-value" id="kpi-min">—</p><p class="kpi-note" id="kpi-min-note"></p></article>
+      <article class="kpi" id="kpi-below-card"><h2>Días bajo el colchón</h2><p class="kpi-value" id="kpi-below">—</p><p class="kpi-note" id="kpi-below-note"></p></article>
+    </div>
+
+    <div class="columns">
+      <article class="card">
+        <h2>Lo que viene: próximos 30 días</h2>
+        <ul class="event-list" id="upcoming-list"></ul>
+        <p class="empty" id="upcoming-empty" hidden>No hay pagos ni cobros previstos en los próximos 30 días. Añádelos en «Pagos y cobros».</p>
+      </article>
+      <article class="card">
+        <h2>Tu caja los próximos 90 días</h2>
+        <canvas id="chart-panel" class="chart" height="260"></canvas>
+        <p class="legend"><span class="swatch base"></span>Escenario base
+          <span class="swatch cushion"></span>Colchón mínimo</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ PREVISIÓN ============ -->
+  <section id="tab-prevision" class="tab-panel">
+    <article class="card">
+      <h2>Previsión diaria a 90 días</h2>
+      <canvas id="chart-forecast" class="chart" height="340"></canvas>
+      <p class="legend">
+        <span class="swatch base"></span>Base
+        <span class="swatch prudente"></span>Prudente
+        <span class="swatch optimista"></span>Optimista
+        <span class="swatch cushion"></span>Colchón mínimo
+      </p>
+    </article>
+    <article class="card">
+      <h2>Escenarios comparados</h2>
+      <div class="table-wrap">
+        <table id="scenario-table">
+          <thead><tr>
+            <th>Escenario</th><th>Saldo mínimo</th><th>Día más justo</th>
+            <th>Días bajo el colchón</th><th>Saldo a 90 días</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <form id="scenario-form" class="grid-form">
+        <fieldset>
+          <legend>Prudente</legend>
+          <label>Cobros (%) <input type="number" id="sc-pru-income" step="1" min="50" max="150"></label>
+          <label>Pagos (%) <input type="number" id="sc-pru-expense" step="1" min="50" max="150"></label>
+          <label>Retraso del SOE del Colegio (días) <input type="number" id="sc-pru-delay" step="1" min="0" max="60"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Optimista</legend>
+          <label>Cobros (%) <input type="number" id="sc-opt-income" step="1" min="50" max="150"></label>
+          <label>Pagos (%) <input type="number" id="sc-opt-expense" step="1" min="50" max="150"></label>
+          <label>Retraso del SOE del Colegio (días) <input type="number" id="sc-opt-delay" step="1" min="0" max="60"></label>
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Aplicar escenarios</button>
+      </form>
+    </article>
+  </section>
+
+  <!-- ============ SIMULADOR ============ -->
+  <section id="tab-simulador" class="tab-panel">
+    <article class="card">
+      <h2>Juega con tu caja</h2>
+      <p>Prueba decisiones sin tocar tus datos reales: sueldo, una obra, ampliar el equipo,
+         un imprevisto o unas vacaciones. La simulación se suma al escenario base.</p>
+      <form id="sim-form" class="grid-form">
+        <label>Sueldo extra al mes (€)
+          <input type="number" id="sim-salary" step="50" min="0" value="0"></label>
+        <label>Una persona más al mes (€)
+          <input type="number" id="sim-staff" step="50" min="0" value="0"></label>
+        <label>Obra / inversión única (€)
+          <input type="number" id="sim-investment" step="100" min="0" value="0"></label>
+        <label>Fecha de la obra / inversión
+          <input type="date" id="sim-investment-date"></label>
+        <label>Imprevisto (€)
+          <input type="number" id="sim-surprise" step="100" min="0" value="0"></label>
+        <label>Fecha del imprevisto
+          <input type="date" id="sim-surprise-date"></label>
+        <label>Vacaciones (€)
+          <input type="number" id="sim-holidays" step="100" min="0" value="0"></label>
+        <label>Fecha de las vacaciones
+          <input type="date" id="sim-holidays-date"></label>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Ver el efecto</button>
+          <button class="btn" id="sim-reset" type="button">Limpiar simulación</button>
+        </div>
+      </form>
+      <div class="kpi-grid" id="sim-results"></div>
+      <canvas id="chart-sim" class="chart" height="300"></canvas>
+      <p class="legend"><span class="swatch base"></span>Base sin simular
+        <span class="swatch sim"></span>Con tu simulación
+        <span class="swatch cushion"></span>Colchón mínimo</p>
+    </article>
+  </section>
+
+  <!-- ============ PAGOS Y COBROS ============ -->
+  <section id="tab-pagos" class="tab-panel">
+    <article class="card">
+      <h2>Pagos y cobros recurrentes</h2>
+      <p>Lo que se repite cada mes: recibos de HEFAME y otros proveedores, SOE del Colegio,
+         Hacienda, nóminas, alquiler… Día «último» para el fin de mes.</p>
+      <div class="table-wrap"><table id="recurrent-table">
+        <thead><tr><th>Nombre</th><th>Tipo</th><th>Importe</th><th>Día</th><th>De</th><th>Activo</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <form id="recurrent-form" class="grid-form">
+        <input type="hidden" id="rec-id">
+        <label>Nombre <input type="text" id="rec-name" required placeholder="HEFAME, SOE Colegio, Hacienda…"></label>
+        <label>Tipo
+          <select id="rec-kind"><option value="pago">Pago</option><option value="cobro">Cobro</option></select></label>
+        <label>Importe (€) <input type="number" id="rec-amount" step="0.01" min="0" required></label>
+        <label>Día del mes
+          <select id="rec-day"></select></label>
+        <label>De
+          <select id="rec-category"><option value="farmacia">Farmacia</option><option value="personal">Personal</option></select></label>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" id="rec-submit">Añadir recurrente</button>
+          <button class="btn" type="button" id="rec-cancel" hidden>Cancelar edición</button>
+        </div>
+      </form>
+    </article>
+
+    <article class="card">
+      <h2>Pagos y cobros puntuales</h2>
+      <div class="table-wrap"><table id="oneoff-table">
+        <thead><tr><th>Nombre</th><th>Tipo</th><th>Importe</th><th>Fecha</th><th>De</th><th>Activo</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <form id="oneoff-form" class="grid-form">
+        <input type="hidden" id="one-id">
+        <label>Nombre <input type="text" id="one-name" required placeholder="Obra, paga extra, devolución…"></label>
+        <label>Tipo
+          <select id="one-kind"><option value="pago">Pago</option><option value="cobro">Cobro</option></select></label>
+        <label>Importe (€) <input type="number" id="one-amount" step="0.01" min="0" required></label>
+        <label>Fecha <input type="date" id="one-date" required></label>
+        <label>De
+          <select id="one-category"><option value="farmacia">Farmacia</option><option value="personal">Personal</option></select></label>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" id="one-submit">Añadir puntual</button>
+          <button class="btn" type="button" id="one-cancel" hidden>Cancelar edición</button>
+        </div>
+      </form>
+    </article>
+  </section>
+
+  <!-- ============ MOVIMIENTOS ============ -->
+  <section id="tab-movimientos" class="tab-panel">
+    <article class="card">
+      <h2>Movimientos del extracto</h2>
+      <p>Importa tu extracto Norma 43 o CSV desde el botón de arriba. Cada movimiento se marca
+         como <strong>farmacia</strong> o <strong>personal</strong> con tus reglas de palabras clave,
+         y puedes corregirlo a mano.</p>
+      <div class="filters">
+        <label>Ver
+          <select id="mov-filter">
+            <option value="todos">Todos</option>
+            <option value="farmacia">Solo farmacia</option>
+            <option value="personal">Solo personal</option>
+          </select></label>
+        <label>Buscar <input type="search" id="mov-search" placeholder="HEFAME, Hacienda…"></label>
+      </div>
+      <div class="table-wrap"><table id="movement-table">
+        <thead><tr><th>Fecha</th><th>Concepto</th><th>Importe</th><th>De</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="empty" id="mov-empty" hidden>Todavía no hay movimientos. Importa un extracto para empezar.</p>
+    </article>
+    <article class="card">
+      <h2>Reglas de palabras clave</h2>
+      <p>Una por línea, con el formato <code>palabra = farmacia</code> o <code>palabra = personal</code>.
+         Si el concepto contiene la palabra, se aplica la primera regla que coincida.</p>
+      <textarea id="rules-text" rows="10" spellcheck="false"></textarea>
+      <div class="form-actions">
+        <button class="btn btn-primary" id="rules-apply" type="button">Guardar y aplicar a todos</button>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============ AJUSTES ============ -->
+  <section id="tab-ajustes" class="tab-panel">
+    <article class="card">
+      <h2>Ajustes de la previsión</h2>
+      <form id="settings-form" class="grid-form">
+        <label>Saldo de hoy (€)
+          <input type="number" id="set-balance" step="0.01"></label>
+        <label>Fecha de inicio de la previsión
+          <input type="date" id="set-start"></label>
+        <label>Colchón mínimo de caja (€)
+          <input type="number" id="set-cushion" step="100" min="0"></label>
+        <label>Días de previsión
+          <input type="number" id="set-days" step="1" min="30" max="365"></label>
+        <button class="btn btn-primary" type="submit">Guardar ajustes</button>
+      </form>
+      <p>Al importar un extracto Norma 43, el saldo de hoy se actualiza con el saldo final de la cuenta.</p>
+    </article>
+    <article class="card">
+      <h2>Tus datos</h2>
+      <p>Todo se guarda solo en este navegador (<code>localStorage</code>). Nada sale de tu ordenador.
+         Haz copia de vez en cuando con «Exportar copia».</p>
+      <div class="form-actions">
+        <button class="btn" id="btn-example" type="button">Cargar datos de ejemplo</button>
+        <button class="btn btn-danger" id="btn-wipe" type="button">Borrar todos mis datos</button>
+      </div>
+    </article>
+  </section>
+</main>
+
+<footer>
+  <p>CajaFarmacia es una herramienta de organización y previsión. No es asesoramiento financiero,
+     fiscal ni contable: las decisiones importantes, consúltalas con tu asesor.</p>
+</footer>
+
+<script src="js/parser.js"></script>
+<script src="js/forecast.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
